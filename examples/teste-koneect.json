@@ -1,0 +1,72 @@
+{
+  "name": "Teste Koneect",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Manual: listar sessoes",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "resource": "session",
+        "operation": "getAll"
+      },
+      "name": "1. Listar sessoes",
+      "type": "n8n-nodes-koneect.koneect",
+      "typeVersion": 1,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {},
+      "name": "Manual: enviar texto",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 240]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendText",
+        "sessionId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "to": "5511999999999",
+        "text": "Teste do plugin n8n-nodes-koneect"
+      },
+      "name": "2. Enviar texto",
+      "type": "n8n-nodes-koneect.koneect",
+      "typeVersion": 1,
+      "position": [260, 240]
+    },
+    {
+      "parameters": {
+        "events": ["MESSAGE_RECEIVED"],
+        "ignoreGroups": true
+      },
+      "name": "3. Koneect Trigger",
+      "type": "n8n-nodes-koneect.koneectTrigger",
+      "typeVersion": 1,
+      "position": [0, 480],
+      "webhookId": "koneect-teste"
+    },
+    {
+      "parameters": {},
+      "name": "Ver payload recebido",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [260, 480]
+    }
+  ],
+  "connections": {
+    "Manual: listar sessoes": { "main": [[{ "node": "1. Listar sessoes", "type": "main", "index": 0 }]] },
+    "Manual: enviar texto": { "main": [[{ "node": "2. Enviar texto", "type": "main", "index": 0 }]] },
+    "3. Koneect Trigger": { "main": [[{ "node": "Ver payload recebido", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": {},
+  "pinData": {}
+}
