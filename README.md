@@ -118,7 +118,7 @@ Inicia o workflow quando o Koneect recebe eventos do WhatsApp. Eventos disponív
 
 Opções do trigger:
 
-- **Session:** recebe eventos só de uma instância. Se ficar vazio, recebe de todas.
+- **Session:** obrigatória. O trigger recebe eventos só da instância escolhida.
 - **Events:** um ou mais eventos da tabela acima.
 - **Ignore Group Messages:** ignora mensagens vindas de grupos.
 

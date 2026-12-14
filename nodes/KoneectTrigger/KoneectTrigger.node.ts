@@ -8,7 +8,7 @@ import type {
 	IWebhookFunctions,
 	IWebhookResponseData,
 } from 'n8n-workflow';
-import { NodeConnectionTypes } from 'n8n-workflow';
+import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
 import { getSessions } from '../Koneect/listSearch/getSessions';
 import { sessionIdSelect } from '../Koneect/shared/descriptions';
@@ -59,8 +59,7 @@ export class KoneectTrigger implements INodeType {
 		properties: [
 			{
 				...sessionIdSelect,
-				required: false,
-				description: 'Only receive events from this session. Leave empty for all sessions.',
+				description: 'Only receive events from this session',
 			},
 			{
 				displayName: 'Events',
@@ -99,6 +98,9 @@ export class KoneectTrigger implements INodeType {
 				const staticData = this.getWorkflowStaticData('node');
 				const events = selectedEvents.call(this);
 				const sessionId = selectedSession.call(this);
+				if (!sessionId) {
+					throw new NodeOperationError(this.getNode(), 'Select a session in the Koneect Trigger');
+				}
 				const secret = randomBytes(24).toString('hex');
 
 				const response = (await koneectApiRequest.call(this, 'POST', '/webhooks', {
@@ -106,7 +108,7 @@ export class KoneectTrigger implements INodeType {
 						name: `n8n: ${this.getNode().name}`,
 						url: this.getNodeWebhookUrl('default') as string,
 						events,
-						session_ids: sessionId ? [sessionId] : [],
+						session_ids: [sessionId],
 						secret,
 						enabled: true,
 						ignore_groups: this.getNodeParameter('ignoreGroups', false) as boolean,
