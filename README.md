@@ -79,10 +79,21 @@ Executa ações na API do Koneect. Recursos disponíveis:
 
 | Recurso | Operações |
 | --- | --- |
-| **Mensagem** | Enviar texto, imagem, vídeo, áudio, documento, figurinha, contato, localização e enquete; editar, apagar e marcar como lida |
+| **Mensagem** | Enviar texto, imagem, vídeo, áudio, documento, figurinha, contato, localização, enquete e **modelo (template)**; reenviar, editar, apagar e marcar como lida; consultar uma mensagem, listar mensagens e **enviar arquivo** (upload) |
 | **Sessão** | Listar, consultar, criar, conectar, desconectar, reiniciar e apagar; obter QR code e status; checar se um número está no WhatsApp |
-| **Contato** | Listar (com busca e paginação), consultar, criar, bloquear e desbloquear |
-| **Grupo** | Listar, criar, consultar metadados e participantes, adicionar e remover participantes |
+| **Contato** | Listar (com busca e paginação), consultar, criar, atualizar, obter foto, bloquear e desbloquear |
+| **Grupo** | Listar, criar, consultar metadados e participantes, adicionar, remover, promover e rebaixar participantes, link de convite, consultar e aceitar convite, alterar nome/descrição e sair |
+| **Presença** | Mostrar "digitando", "gravando áudio", online ou offline para o cliente (somente sessões QR code) |
+
+**Modelo (template):** necessário para iniciar conversa com quem não falou com você nas últimas 24h na API oficial da Meta. Informe o nome, o idioma (`pt_BR`) e as variáveis do corpo (`{{1}}`, `{{2}}`...), ou cole o array `components` completo em JSON.
+
+**Presença:** o "digitando" e o "gravando" expiram sozinhos em poucos segundos no WhatsApp. Para manter, repita a chamada a cada ~4 segundos e envie *Paused* ao terminar.
+
+**Upload de mídia:** *Message → Upload Media* envia um arquivo binário do workflow (por exemplo um PDF gerado) e devolve `url` e `media_type`. Use a `url` em *Send Document*, *Send Image* etc. com `{{ $json.url }}`. Limite de 64 MB.
+
+**Atualizar contato:** *Contact → Update* altera só os campos adicionados (nome, notas, tags); os demais são mantidos. As tags informadas substituem as atuais.
+
+**Listar mensagens:** traz as mensagens da instância escolhida, das mais novas para as mais antigas. A API não filtra por conversa; para isso use um node *Filter* pelos campos `from` e `to`.
 
 Opções extras no envio de mensagens: atraso de digitação (`delay`), responder a uma mensagem (`replyTo`), mencionar contatos, mídia de visualização única (`viewOnce`).
 
@@ -94,7 +105,8 @@ Inicia o workflow quando o Koneect recebe eventos do WhatsApp. Eventos disponív
 
 | Evento | Quando dispara |
 | --- | --- |
-| `MESSAGE_RECEIVED` | Mensagem recebida |
+| `MESSAGES_UPSERT` | Mensagem recebida ou enviada (com mídia, quando houver) |
+| `CONTACTS_UPSERT` | Contato novo ou atualizado |
 | `MESSAGES_UPDATE` | Mudança de status de uma mensagem (entregue, lida) |
 | `MESSAGES_DELETE` | Mensagem apagada |
 | `CONNECTION_UPDATE` | Mudança na conexão da instância |
@@ -132,7 +144,7 @@ A chave é enviada no header `X-API-Key`. Ao salvar, o n8n testa a credencial ch
 
 **Responder automaticamente uma mensagem recebida**
 
-1. Adicione o **Koneect Trigger** com o evento `MESSAGE_RECEIVED` e ative o workflow.
+1. Adicione o **Koneect Trigger** com o evento `MESSAGES_UPSERT` e ative o workflow.
 2. Conecte um node **Koneect** (Message → Send Text).
 3. Use uma expressão no **Recipient** para pegar o remetente do payload do trigger.
 

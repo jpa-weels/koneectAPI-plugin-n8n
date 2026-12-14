@@ -3,7 +3,14 @@ import type { INodeProperties } from 'n8n-workflow';
 import { showFor } from '../shared/descriptions';
 
 const mediaOps = ['sendImage', 'sendVideo', 'sendAudio', 'sendDocument', 'sendSticker'];
-const sendOps = [...mediaOps, 'sendText', 'sendContact', 'sendLocation', 'sendPoll'];
+const sendOps = [
+	...mediaOps,
+	'sendText',
+	'sendContact',
+	'sendLocation',
+	'sendPoll',
+	'sendTemplate',
+];
 
 const mediaUrlField = (name: string, op: string, displayName: string): INodeProperties => ({
 	displayName,
@@ -25,7 +32,10 @@ export const messageDescription: INodeProperties[] = [
 		options: [
 			{ name: 'Delete Message', value: 'delete', action: 'Delete a sent message' },
 			{ name: 'Edit Message', value: 'edit', action: 'Edit a sent message' },
+			{ name: 'Get Many', value: 'getAll', action: 'Get many messages of a session' },
+			{ name: 'Get Message', value: 'getInfo', action: 'Get a message and its status' },
 			{ name: 'Mark as Read', value: 'markAsRead', action: 'Mark a message as read' },
+			{ name: 'Resend Message', value: 'resend', action: 'Resend a sent message' },
 			{ name: 'Send Audio', value: 'sendAudio', action: 'Send an audio message' },
 			{ name: 'Send Contact', value: 'sendContact', action: 'Send a contact card' },
 			{ name: 'Send Document', value: 'sendDocument', action: 'Send a document' },
@@ -33,8 +43,21 @@ export const messageDescription: INodeProperties[] = [
 			{ name: 'Send Location', value: 'sendLocation', action: 'Send a location' },
 			{ name: 'Send Poll', value: 'sendPoll', action: 'Send a poll' },
 			{ name: 'Send Sticker', value: 'sendSticker', action: 'Send a sticker' },
+			{
+				name: 'Send Template',
+				value: 'sendTemplate',
+				action: 'Send an approved template',
+				description:
+					'Required to message contacts outside the 24h window on the official WhatsApp API',
+			},
 			{ name: 'Send Text', value: 'sendText', action: 'Send a text message' },
 			{ name: 'Send Video', value: 'sendVideo', action: 'Send a video' },
+			{
+				name: 'Upload Media',
+				value: 'uploadMedia',
+				action: 'Upload a file and get its link',
+				description: 'Upload a binary file to Koneect to send it by URL',
+			},
 		],
 		default: 'sendText',
 	},
@@ -156,6 +179,85 @@ export const messageDescription: INodeProperties[] = [
 		type: 'boolean',
 		default: false,
 		displayOptions: showFor('message', ['sendPoll']),
+	},
+	{
+		displayName: 'Template Name',
+		name: 'templateName',
+		type: 'string',
+		default: '',
+		required: true,
+		displayOptions: showFor('message', ['sendTemplate']),
+	},
+	{
+		displayName: 'Language',
+		name: 'templateLanguage',
+		type: 'string',
+		default: 'pt_BR',
+		required: true,
+		placeholder: 'pt_BR',
+		displayOptions: showFor('message', ['sendTemplate']),
+	},
+	{
+		displayName: 'Body Variables',
+		name: 'templateVariables',
+		type: 'fixedCollection',
+		typeOptions: { multipleValues: true },
+		placeholder: 'Add Variable',
+		default: {},
+		description: 'Values for {{1}}, {{2}}... of the template body, in order.',
+		displayOptions: showFor('message', ['sendTemplate']),
+		options: [
+			{
+				name: 'values',
+				displayName: 'Variable',
+				values: [{ displayName: 'Value', name: 'value', type: 'string', default: '' }],
+			},
+		],
+	},
+	{
+		displayName: 'Components (JSON)',
+		name: 'templateComponents',
+		type: 'json',
+		default: '',
+		description:
+			'Optional. Full components array (header, body, buttons). When filled, replaces Body Variables',
+		displayOptions: showFor('message', ['sendTemplate']),
+	},
+	{
+		displayName: 'Message ID (UUID)',
+		name: 'rowId',
+		type: 'string',
+		default: '',
+		required: true,
+		description:
+			'Koneect message UUID (the ID field of Get Many messages / webhook), not the WhatsApp ID',
+		displayOptions: showFor('message', ['resend', 'getInfo']),
+	},
+	{
+		displayName: 'Input Binary Field',
+		name: 'binaryPropertyName',
+		type: 'string',
+		default: 'data',
+		required: true,
+		hint: 'The name of the input field containing the file to upload',
+		displayOptions: showFor('message', ['uploadMedia']),
+	},
+	{
+		displayName: 'Return All',
+		name: 'returnAll',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to return all results or only up to a given limit',
+		displayOptions: showFor('message', ['getAll']),
+	},
+	{
+		displayName: 'Limit',
+		name: 'limit',
+		type: 'number',
+		typeOptions: { minValue: 1 },
+		default: 50,
+		description: 'Max number of results to return',
+		displayOptions: { show: { resource: ['message'], operation: ['getAll'], returnAll: [false] } },
 	},
 	{
 		displayName: 'Chat JID',

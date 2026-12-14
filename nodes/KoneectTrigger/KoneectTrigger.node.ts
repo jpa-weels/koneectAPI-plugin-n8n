@@ -19,7 +19,8 @@ const eventOptions = [
 	{ name: 'Group Participants Update', value: 'GROUP_PARTICIPANTS_UPDATE' },
 	{ name: 'Groups Update', value: 'GROUPS_UPDATE' },
 	{ name: 'Groups Upsert', value: 'GROUPS_UPSERT' },
-	{ name: 'Message Received', value: 'MESSAGE_RECEIVED' },
+	{ name: 'Contacts Upsert', value: 'CONTACTS_UPSERT' },
+	{ name: 'Message Received (Upsert)', value: 'MESSAGES_UPSERT' },
 	{ name: 'Messages Delete', value: 'MESSAGES_DELETE' },
 	{ name: 'Messages Update (Status/Read)', value: 'MESSAGES_UPDATE' },
 	{ name: 'QR Code Updated', value: 'QRCODE_UPDATED' },
@@ -66,7 +67,7 @@ export class KoneectTrigger implements INodeType {
 				name: 'events',
 				type: 'multiOptions',
 				options: eventOptions,
-				default: ['MESSAGE_RECEIVED'],
+				default: ['MESSAGES_UPSERT'],
 				required: true,
 			},
 			{

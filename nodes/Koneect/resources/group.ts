@@ -2,7 +2,17 @@ import type { INodeProperties } from 'n8n-workflow';
 
 import { showFor } from '../shared/descriptions';
 
-const needsGroup = ['getMetadata', 'getParticipants', 'addParticipants', 'removeParticipants'];
+const needsGroup = [
+	'getMetadata',
+	'getParticipants',
+	'addParticipants',
+	'removeParticipants',
+	'promoteParticipants',
+	'demoteParticipants',
+	'getInviteLink',
+	'updateSettings',
+	'leave',
+];
 
 export const groupDescription: INodeProperties[] = [
 	{
@@ -12,12 +22,23 @@ export const groupDescription: INodeProperties[] = [
 		noDataExpression: true,
 		displayOptions: showFor('group'),
 		options: [
+			{ name: 'Accept Invite', value: 'acceptInvite', action: 'Join a group by invite' },
 			{ name: 'Add Participants', value: 'addParticipants', action: 'Add participants' },
 			{ name: 'Create', value: 'create', action: 'Create a group' },
+			{ name: 'Demote Participants', value: 'demoteParticipants', action: 'Demote admins' },
+			{ name: 'Get Invite Info', value: 'getInviteInfo', action: 'Get group info from invite' },
+			{ name: 'Get Invite Link', value: 'getInviteLink', action: 'Get group invite link' },
 			{ name: 'Get Many', value: 'getAll', action: 'Get many groups' },
 			{ name: 'Get Metadata', value: 'getMetadata', action: 'Get group metadata' },
 			{ name: 'Get Participants', value: 'getParticipants', action: 'Get group participants' },
+			{ name: 'Leave Group', value: 'leave', action: 'Leave a group' },
+			{ name: 'Promote Participants', value: 'promoteParticipants', action: 'Promote to admin' },
 			{ name: 'Remove Participants', value: 'removeParticipants', action: 'Remove participants' },
+			{
+				name: 'Update Settings',
+				value: 'updateSettings',
+				action: 'Update group name or description',
+			},
 		],
 		default: 'getAll',
 	},
@@ -46,6 +67,44 @@ export const groupDescription: INodeProperties[] = [
 		required: true,
 		placeholder: '5511999999999, 5511888888888',
 		description: 'Comma-separated phone numbers',
-		displayOptions: showFor('group', ['create', 'addParticipants', 'removeParticipants']),
+		displayOptions: showFor('group', [
+			'create',
+			'addParticipants',
+			'removeParticipants',
+			'promoteParticipants',
+			'demoteParticipants',
+		]),
+	},
+	{
+		displayName: 'Reset Link',
+		name: 'resetLink',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to revoke the current invite link and generate a new one',
+		displayOptions: showFor('group', ['getInviteLink']),
+	},
+	{
+		displayName: 'Invite Link or Code',
+		name: 'inviteCode',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'https://chat.whatsapp.com/AbCdEf123456',
+		displayOptions: showFor('group', ['getInviteInfo', 'acceptInvite']),
+	},
+	{
+		displayName: 'New Name',
+		name: 'subject',
+		type: 'string',
+		default: '',
+		displayOptions: showFor('group', ['updateSettings']),
+	},
+	{
+		displayName: 'New Description',
+		name: 'description',
+		type: 'string',
+		typeOptions: { rows: 2 },
+		default: '',
+		displayOptions: showFor('group', ['updateSettings']),
 	},
 ];

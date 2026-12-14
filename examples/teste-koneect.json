@@ -44,7 +44,7 @@
     },
     {
       "parameters": {
-        "events": ["MESSAGE_RECEIVED"],
+        "events": ["MESSAGES_UPSERT"],
         "ignoreGroups": true
       },
       "name": "3. Koneect Trigger",

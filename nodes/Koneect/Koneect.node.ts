@@ -13,9 +13,14 @@ import { getSessions } from './listSearch/getSessions';
 import { contactDescription } from './resources/contact';
 import { groupDescription } from './resources/group';
 import { messageDescription } from './resources/message';
+import { presenceDescription } from './resources/presence';
 import { sessionDescription, sessionOpsNeedingId } from './resources/session';
 import { sessionIdSelect } from './shared/descriptions';
-import { koneectApiRequest } from './shared/transport';
+import { koneectApiRequest, koneectUploadMedia } from './shared/transport';
+
+// Aceita o link inteiro ou só o código do convite.
+const inviteCodeOf = (value: string): string =>
+	value.trim().replace(/^https?:\/\/chat\.whatsapp\.com\//, '');
 
 const splitList = (value: string): string[] =>
 	value
@@ -47,19 +52,21 @@ export class Koneect implements INodeType {
 					{ name: 'Contact', value: 'contact' },
 					{ name: 'Group', value: 'group' },
 					{ name: 'Message', value: 'message' },
+					{ name: 'Presence', value: 'presence' },
 					{ name: 'Session', value: 'session' },
 				],
 				default: 'message',
 			},
 			{
 				...sessionIdSelect,
-				displayOptions: { show: { resource: ['message', 'contact', 'group'] } },
+				displayOptions: { show: { resource: ['message', 'contact', 'group', 'presence'] } },
 			},
 			{
 				...sessionIdSelect,
 				displayOptions: { show: { resource: ['session'], operation: sessionOpsNeedingId } },
 			},
 			...messageDescription,
+			...presenceDescription,
 			...sessionDescription,
 			...contactDescription,
 			...groupDescription,
@@ -89,6 +96,21 @@ export class Koneect implements INodeType {
 				let qs: IDataObject = {};
 				let pick: string | undefined;
 
+				// Upload é multipart, não passa pelo request JSON do resto.
+				if (resource === 'message' && operation === 'uploadMedia') {
+					const property = p('binaryPropertyName', 'data') as string;
+					const binary = this.helpers.assertBinaryData(i, property);
+					const uploaded = await koneectUploadMedia.call(
+						this,
+						await this.helpers.getBinaryDataBuffer(i, property),
+						binary.fileName ?? 'file',
+						binary.mimeType,
+						sessionId,
+					);
+					out.push({ json: uploaded, pairedItem: { item: i } });
+					continue;
+				}
+
 				switch (`${resource}.${operation}`) {
 					case 'message.sendText':
 					case 'message.sendImage':
@@ -98,7 +120,8 @@ export class Koneect implements INodeType {
 					case 'message.sendSticker':
 					case 'message.sendContact':
 					case 'message.sendLocation':
-					case 'message.sendPoll': {
+					case 'message.sendPoll':
+					case 'message.sendTemplate': {
 						method = 'POST';
 						endpoint = '/messages/send';
 						body = { sessionId, to: p('to') as string };
@@ -136,6 +159,25 @@ export class Koneect implements INodeType {
 									address: p('address'),
 								};
 								break;
+							case 'sendTemplate': {
+								const template: IDataObject = {
+									name: p('templateName'),
+									language: p('templateLanguage'),
+								};
+								const rawComponents = p('templateComponents', '') as string | IDataObject[];
+								if (rawComponents && rawComponents !== '') {
+									template.components =
+										typeof rawComponents === 'string' ? JSON.parse(rawComponents) : rawComponents;
+								} else {
+									const vars = (
+										(p('templateVariables', {}) as { values?: Array<{ value: string }> }).values ??
+										[]
+									).map((v) => ({ type: 'text', text: v.value }));
+									if (vars.length > 0) template.components = [{ type: 'body', parameters: vars }];
+								}
+								body.template = template;
+								break;
+							}
 							case 'sendPoll': {
 								const opts = (
 									(p('pollOptions', {}) as { values?: Array<{ value: string }> }).values ?? []
@@ -162,6 +204,17 @@ export class Koneect implements INodeType {
 						if (extra.mentionedJid) body.mentionedJid = splitList(extra.mentionedJid as string);
 						break;
 					}
+					case 'message.resend':
+						method = 'POST';
+						endpoint = `/messages/${encodeURIComponent(p('rowId') as string)}/resend`;
+						break;
+					case 'message.getInfo':
+						endpoint = `/messages/${encodeURIComponent(p('rowId') as string)}`;
+						break;
+					case 'message.getAll':
+						endpoint = '/messages';
+						qs.session_id = sessionId;
+						break;
 					case 'message.edit':
 						method = 'PUT';
 						endpoint = `/messages/${encodeURIComponent(p('messageId') as string)}`;
@@ -182,6 +235,15 @@ export class Koneect implements INodeType {
 						endpoint = '/messages/read';
 						body = { sessionId, key: { id: p('readMessageId'), remoteJid: p('remoteJid') } };
 						break;
+
+					case 'presence.set': {
+						const state = p('presenceState') as string;
+						method = 'POST';
+						endpoint = '/presence';
+						body = { sessionId, state };
+						if (state !== 'available' && state !== 'unavailable') body.to = p('presenceTo');
+						break;
+					}
 
 					case 'session.getAll':
 						endpoint = '/sessions';
@@ -228,6 +290,37 @@ export class Koneect implements INodeType {
 						endpoint = `/contacts/${encodeURIComponent(p('phone') as string)}`;
 						pick = 'contact';
 						break;
+					case 'contact.getPicture':
+						endpoint = `/contacts/${encodeURIComponent(p('phone') as string)}/picture`;
+						break;
+					case 'contact.update': {
+						// PUT /contacts/:id sempre regrava notas e tags: busca o contato da
+						// sessão primeiro pra manter o que não foi informado.
+						const digits = (p('phone') as string).replace(/\D/g, '');
+						const found = (await koneectApiRequest.call(this, 'GET', '/contacts', {
+							qs: { search: digits, limit: 200 },
+							sessionId,
+						})) as { contacts?: IDataObject[] };
+						const current = (found.contacts ?? []).find(
+							(c) => c.phone === digits && c.session_id === sessionId,
+						);
+						if (!current) {
+							throw new NodeOperationError(this.getNode(), `Contact ${digits} not found`, {
+								itemIndex: i,
+							});
+						}
+						const fields = p('updateFields', {}) as IDataObject;
+						method = 'PUT';
+						endpoint = `/contacts/${encodeURIComponent(current.id as string)}`;
+						body = {
+							notes: fields.notes ?? current.notes ?? '',
+							tags:
+								fields.tags === undefined ? (current.tags ?? []) : splitList(fields.tags as string),
+						};
+						if (fields.name !== undefined) body.name = fields.name;
+						pick = 'contact';
+						break;
+					}
 					case 'contact.create':
 						method = 'POST';
 						endpoint = '/contacts';
@@ -258,13 +351,37 @@ export class Koneect implements INodeType {
 						body = { name: p('groupName'), participants: splitList(p('participants') as string) };
 						break;
 					case 'group.addParticipants':
-					case 'group.removeParticipants': {
-						const action = operation === 'addParticipants' ? 'add' : 'remove';
+					case 'group.removeParticipants':
+					case 'group.promoteParticipants':
+					case 'group.demoteParticipants': {
+						const action = operation.replace('Participants', '');
 						method = 'POST';
 						endpoint = `/groups/${encodeURIComponent(p('groupJid') as string)}/participants/${action}`;
 						body = { participants: splitList(p('participants') as string) };
 						break;
 					}
+					case 'group.getInviteLink':
+						endpoint = `/groups/${encodeURIComponent(p('groupJid') as string)}/invite-link`;
+						if (p('resetLink', false)) qs.reset = 'true';
+						break;
+					case 'group.leave':
+						method = 'POST';
+						endpoint = `/groups/${encodeURIComponent(p('groupJid') as string)}/leave`;
+						break;
+					case 'group.updateSettings':
+						method = 'PUT';
+						endpoint = `/groups/${encodeURIComponent(p('groupJid') as string)}/settings`;
+						body = { subject: p('subject'), description: p('description') };
+						break;
+					case 'group.getInviteInfo':
+						endpoint = `/group-invites/${encodeURIComponent(inviteCodeOf(p('inviteCode') as string))}`;
+						pick = 'group';
+						break;
+					case 'group.acceptInvite':
+						method = 'POST';
+						endpoint = '/group-invites/accept';
+						body = { code: inviteCodeOf(p('inviteCode') as string) };
+						break;
 					default:
 						throw new NodeOperationError(
 							this.getNode(),
@@ -287,6 +404,25 @@ export class Koneect implements INodeType {
 						rows.push(...batch);
 						if (!returnAll || batch.length < limit || rows.length >= (page.total ?? Infinity))
 							break;
+					}
+					rows.forEach((r) => out.push({ json: r, pairedItem: { item: i } }));
+					continue;
+				}
+
+				// A API de mensagens aceita no máximo 100 por página.
+				if (resource === 'message' && operation === 'getAll') {
+					const returnAll = p('returnAll', false) as boolean;
+					const wanted = returnAll ? Infinity : (p('limit', 50) as number);
+					const rows: IDataObject[] = [];
+					while (rows.length < wanted) {
+						const limit = Math.min(wanted - rows.length, 100);
+						const page = (await koneectApiRequest.call(this, method, endpoint, {
+							qs: { ...qs, limit, offset: rows.length },
+							sessionId,
+						})) as { messages?: IDataObject[] | null };
+						const batch = page.messages ?? [];
+						rows.push(...batch);
+						if (batch.length < limit) break;
 					}
 					rows.forEach((r) => out.push({ json: r, pairedItem: { item: i } }));
 					continue;
