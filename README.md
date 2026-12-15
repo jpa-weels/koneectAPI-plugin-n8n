@@ -153,9 +153,13 @@ A chave é enviada no header `X-API-Key`. Ao salvar, o n8n testa a credencial ch
 
 **Responder automaticamente uma mensagem recebida**
 
-1. Adicione o **Koneect Trigger** com o evento `MESSAGES_UPSERT` e ative o workflow.
-2. Conecte um node **Koneect** (Message → Send Text).
-3. Use uma expressão no **Recipient** para pegar o remetente do payload do trigger.
+1. Adicione o **Koneect Trigger**, escolha a **Session** e o evento `MESSAGES_UPSERT`, e publique (ative) o workflow. O webhook só é criado nesse momento.
+2. Conecte um node **Filter** com `{{ $json.data.messages.key.fromMe }}` **is false**. Sem ele, o fluxo também responde às mensagens que você mesmo envia pelo celular.
+3. Conecte um node **Koneect** (Message → Send Text) e use `{{ $('Koneect Trigger').item.json.data.messages.key.remoteJid }}` no **Recipient**.
+
+O texto recebido fica em `{{ $json.data.messages.messageBody }}` e a instância em `{{ $json.api.sessionId }}`.
+
+Para mostrar "digitando..." antes da resposta, coloque entre o Filter e o envio um node **Koneect** (Presence → Set Presence, no mesmo chat) e um **Wait** de 3 a 5 segundos. A forma mais simples é preencher *Additional Fields → Delay (Ms)* no próprio envio.
 
 **Conectar um novo número**
 
@@ -207,6 +211,19 @@ icons/              ícone do Koneect
 - [Documentação de community nodes do n8n](https://docs.n8n.io/integrations/#community-nodes)
 
 ## Histórico de versões
+
+### 0.2.0
+
+- Novo recurso **Template** (API oficial): listar, criar, editar, excluir, sincronizar com a Meta e enviar amostra de mídia do cabeçalho.
+
+### 0.1.3
+
+- A **Session** passou a ser obrigatória no Koneect Trigger (antes, vazia, recebia de todas as instâncias).
+
+### 0.1.2
+
+- Corrige o Koneect Trigger: o evento de mensagem recebida é `MESSAGES_UPSERT` (antes era `MESSAGE_RECEIVED`, que a API nunca envia). Em fluxos antigos, escolha o evento de novo.
+- Novo: **Presence**, **Send Template**, reenviar mensagem, upload de mídia, consultar e listar mensagens, atualizar contato, foto do contato e operações de grupo (promover, rebaixar, link de convite, consultar e aceitar convite, sair).
 
 ### 0.1.0
 
