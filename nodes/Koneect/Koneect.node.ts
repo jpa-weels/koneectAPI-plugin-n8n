@@ -15,6 +15,7 @@ import { groupDescription } from './resources/group';
 import { messageDescription } from './resources/message';
 import { presenceDescription } from './resources/presence';
 import { sessionDescription, sessionOpsNeedingId } from './resources/session';
+import { templateDescription } from './resources/template';
 import { sessionIdSelect } from './shared/descriptions';
 import { koneectApiRequest, koneectUploadMedia } from './shared/transport';
 
@@ -27,6 +28,45 @@ const splitList = (value: string): string[] =>
 		.split(',')
 		.map((v) => v.trim())
 		.filter(Boolean);
+
+function parseComponents(
+	ctx: IExecuteFunctions,
+	raw: string | IDataObject[],
+	itemIndex: number,
+): IDataObject[] {
+	if (typeof raw !== 'string') return raw;
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (Array.isArray(parsed)) return parsed as IDataObject[];
+	} catch {
+		// cai no erro abaixo
+	}
+	throw new NodeOperationError(ctx.getNode(), 'Components (JSON) must be a JSON array', {
+		itemIndex,
+	});
+}
+
+// Monta HEADER (texto), BODY e FOOTER a partir dos campos simples.
+function simpleTemplateComponents(
+	ctx: IExecuteFunctions,
+	fields: { header: string; body: string; footer: string; examples: string[] },
+	itemIndex: number,
+): IDataObject[] {
+	if (!fields.body.trim()) {
+		throw new NodeOperationError(ctx.getNode(), 'Body Text or Components (JSON) is required', {
+			itemIndex,
+		});
+	}
+	const components: IDataObject[] = [];
+	if (fields.header.trim()) {
+		components.push({ type: 'HEADER', format: 'TEXT', text: fields.header });
+	}
+	const bodyComponent: IDataObject = { type: 'BODY', text: fields.body };
+	if (fields.examples.length > 0) bodyComponent.example = { body_text: [fields.examples] };
+	components.push(bodyComponent);
+	if (fields.footer.trim()) components.push({ type: 'FOOTER', text: fields.footer });
+	return components;
+}
 
 export class Koneect implements INodeType {
 	description: INodeTypeDescription = {
@@ -54,6 +94,7 @@ export class Koneect implements INodeType {
 					{ name: 'Message', value: 'message' },
 					{ name: 'Presence', value: 'presence' },
 					{ name: 'Session', value: 'session' },
+					{ name: 'Template', value: 'template' },
 				],
 				default: 'message',
 			},
@@ -70,6 +111,7 @@ export class Koneect implements INodeType {
 			...sessionDescription,
 			...contactDescription,
 			...groupDescription,
+			...templateDescription,
 		],
 	};
 
@@ -84,7 +126,8 @@ export class Koneect implements INodeType {
 		for (let i = 0; i < items.length; i++) {
 			try {
 				const sessionId =
-					resource === 'session' && !sessionOpsNeedingId.includes(operation)
+					resource === 'template' ||
+					(resource === 'session' && !sessionOpsNeedingId.includes(operation))
 						? ''
 						: (this.getNodeParameter('sessionId', i, '', { extractValue: true }) as string);
 				const p = (name: string, fallback: unknown = '') =>
@@ -97,8 +140,12 @@ export class Koneect implements INodeType {
 				let pick: string | undefined;
 
 				// Upload é multipart, não passa pelo request JSON do resto.
-				if (resource === 'message' && operation === 'uploadMedia') {
-					const property = p('binaryPropertyName', 'data') as string;
+				const isTemplateUpload =
+					resource === 'template' &&
+					operation === 'uploadHeaderMedia' &&
+					p('tplMediaSource', 'binary') === 'binary';
+				if ((resource === 'message' && operation === 'uploadMedia') || isTemplateUpload) {
+					const property = p(isTemplateUpload ? 'tplBinaryProperty' : 'binaryPropertyName', 'data') as string;
 					const binary = this.helpers.assertBinaryData(i, property);
 					const uploaded = await koneectUploadMedia.call(
 						this,
@@ -106,6 +153,7 @@ export class Koneect implements INodeType {
 						binary.fileName ?? 'file',
 						binary.mimeType,
 						sessionId,
+						isTemplateUpload ? '/templates/upload-header-media' : '/media/upload',
 					);
 					out.push({ json: uploaded, pairedItem: { item: i } });
 					continue;
@@ -382,6 +430,62 @@ export class Koneect implements INodeType {
 						endpoint = '/group-invites/accept';
 						body = { code: inviteCodeOf(p('inviteCode') as string) };
 						break;
+					case 'template.getAll':
+						endpoint = '/templates';
+						pick = 'templates';
+						break;
+					case 'template.create': {
+						const components = this.getNodeParameter('tplComponents', i, '') as string | IDataObject[];
+						body = {
+							name: p('tplName'),
+							category: p('tplCategory'),
+							language: p('tplLanguage'),
+							components:
+								components !== ''
+									? parseComponents(this, components, i)
+									: simpleTemplateComponents(this, {
+											header: p('tplHeaderText') as string,
+											body: p('tplBodyText') as string,
+											footer: p('tplFooterText') as string,
+											examples: (
+												(p('tplBodyExamples', {}) as { values?: Array<{ value: string }> }).values ?? []
+											).map((e) => e.value),
+										}, i),
+						};
+						method = 'POST';
+						endpoint = '/templates';
+						pick = 'template';
+						break;
+					}
+					case 'template.update': {
+						const components = p('tplComponents', '') as string | IDataObject[];
+						if (components === '') {
+							throw new NodeOperationError(this.getNode(), 'Components (JSON) is required to update', {
+								itemIndex: i,
+							});
+						}
+						body = { components: parseComponents(this, components, i) };
+						const category = p('tplUpdateCategory') as string;
+						if (category) body.category = category;
+						method = 'PUT';
+						endpoint = `/templates/${encodeURIComponent(p('tplId') as string)}`;
+						pick = 'template';
+						break;
+					}
+					case 'template.delete':
+						method = 'DELETE';
+						endpoint = `/templates/${encodeURIComponent(p('tplId') as string)}`;
+						break;
+					case 'template.sync':
+						method = 'POST';
+						endpoint = '/templates/sync';
+						pick = 'templates';
+						break;
+					case 'template.uploadHeaderMedia':
+						method = 'POST';
+						endpoint = '/templates/upload-header-media-url';
+						body = { url: p('tplMediaUrl') };
+						break;
 					default:
 						throw new NodeOperationError(
 							this.getNode(),
@@ -425,6 +529,18 @@ export class Koneect implements INodeType {
 						if (batch.length < limit) break;
 					}
 					rows.forEach((r) => out.push({ json: r, pairedItem: { item: i } }));
+					continue;
+				}
+
+				// Só a lista de modelos filtra por status (a API devolve todos).
+				if (resource === 'template' && operation === 'getAll') {
+					const status = p('tplStatus', 'ALL') as string;
+					const res = (await koneectApiRequest.call(this, 'GET', endpoint)) as {
+						templates?: IDataObject[] | null;
+					};
+					(res.templates ?? [])
+						.filter((t) => status === 'ALL' || t.status === status)
+						.forEach((t) => out.push({ json: t, pairedItem: { item: i } }));
 					continue;
 				}
 

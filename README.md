@@ -84,8 +84,17 @@ Executa ações na API do Koneect. Recursos disponíveis:
 | **Contato** | Listar (com busca e paginação), consultar, criar, atualizar, obter foto, bloquear e desbloquear |
 | **Grupo** | Listar, criar, consultar metadados e participantes, adicionar, remover, promover e rebaixar participantes, link de convite, consultar e aceitar convite, alterar nome/descrição e sair |
 | **Presença** | Mostrar "digitando", "gravando áudio", online ou offline para o cliente (somente sessões QR code) |
+| **Template** | Listar (com filtro por status), criar, editar, excluir, sincronizar com a Meta e enviar amostra de mídia do cabeçalho (somente API oficial) |
 
 **Modelo (template):** necessário para iniciar conversa com quem não falou com você nas últimas 24h na API oficial da Meta. Informe o nome, o idioma (`pt_BR`) e as variáveis do corpo (`{{1}}`, `{{2}}`...), ou cole o array `components` completo em JSON.
+
+**Gerenciar modelos (API oficial):** o recurso *Template* cria e acompanha os modelos na Meta, sem sair do n8n. Os modelos são da conta, não de uma instância, então não há campo *Session*.
+
+- *Create*: informe nome (minúsculas, números e `_`), categoria, idioma, corpo (`{{1}}`, `{{2}}`...) e um exemplo para cada variável. Cabeçalho e rodapé são opcionais. Para botões ou cabeçalho com imagem, vídeo ou PDF, cole o array `components` completo em *Components (JSON)*.
+- Cabeçalho com mídia: use *Upload Header Media* (arquivo do workflow ou link público) e coloque o `handle` devolvido em `example.header_handle` do componente `HEADER`.
+- Todo modelo novo ou editado passa pela revisão da Meta e começa como `PENDING`. Use *Get Many* com *Status = Approved* para ver os liberados e *Sync* para atualizar o status.
+- Criar, editar, excluir, sincronizar e enviar amostra exigem chave com permissão de gerenciar modelos e uma conexão WhatsApp Cloud API na conta.
+- Depois de aprovado, envie com *Message → Send Template*. Os mesmos nodes de mensagem servem para instâncias QR code e da API oficial.
 
 **Presença:** o "digitando" e o "gravando" expiram sozinhos em poucos segundos no WhatsApp. Para manter, repita a chamada a cada ~4 segundos e envie *Paused* ao terminar.
 

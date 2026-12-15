@@ -19,20 +19,23 @@ function normalizeBaseUrl(baseUrl?: string): string {
 	return (baseUrl ?? 'https://api.koneect.com.br/api/v1').trim().replace(/\/+$/, '');
 }
 
-/** POST /media/upload: multipart montado à mão pra não depender de pacote externo. */
+/** Upload multipart (padrão POST /media/upload), montado à mão pra não depender de pacote externo. */
 export async function koneectUploadMedia(
 	this: IExecuteFunctions,
 	file: Buffer,
 	fileName: string,
 	mimeType: string,
 	sessionId: string,
+	endpoint = '/media/upload',
 ): Promise<IDataObject> {
 	const credentials = await this.getCredentials('koneectApi');
 	const boundary = `----koneect${Date.now().toString(16)}`;
 	const safeName = fileName.replace(/["\r\n]/g, '_');
 	const body = Buffer.concat([
 		Buffer.from(
-			`--${boundary}\r\nContent-Disposition: form-data; name="session_id"\r\n\r\n${sessionId}\r\n` +
+			(sessionId
+				? `--${boundary}\r\nContent-Disposition: form-data; name="session_id"\r\n\r\n${sessionId}\r\n`
+				: '') +
 				`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${safeName}"\r\n` +
 				`Content-Type: ${mimeType}\r\n\r\n`,
 		),
@@ -42,7 +45,7 @@ export async function koneectUploadMedia(
 
 	const response = (await this.helpers.httpRequestWithAuthentication.call(this, 'koneectApi', {
 		method: 'POST',
-		url: `${normalizeBaseUrl(credentials.baseUrl as string | undefined)}/media/upload`,
+		url: `${normalizeBaseUrl(credentials.baseUrl as string | undefined)}${endpoint}`,
 		headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
 		body,
 	})) as string | IDataObject;
